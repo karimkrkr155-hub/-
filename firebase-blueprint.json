@@ -1,0 +1,284 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile and RBAC reference. Contains PII (email) and must remain restricted to owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "personId": { "type": "string", "maxLength": 128 },
+        "fcmTokens": { "type": "array", "description": "Bounded up to 10 FCM tokens" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "personId", "fcmTokens", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted server-side/admin RBAC anchor document identifying admin UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedByUid", "grantedAt"]
+    },
+    "Person": {
+      "title": "Person",
+      "description": "Managed household/team member with a base monthly internet quota.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roleLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "monthlyBaseQuotaGB": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "activeLineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "roleLabel", "monthlyBaseQuotaGB", "status", "activeLineId", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Device": {
+      "title": "Device",
+      "description": "Network device linked to a person using a stableDeviceKey independent of ephemeral IP.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stableDeviceKey": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "hostname": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "macAddress": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "lastIp": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "personId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "isNewBonusGranted": { "type": "boolean" },
+        "bonusGBGranted": { "type": "number" },
+        "accessState": { "type": "string", "enum": ["allowed", "blocked", "bypass"] },
+        "usedBytesThisCycle": { "type": "number" },
+        "lastSeenLabel": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stableDeviceKey", "label", "hostname", "macAddress", "lastIp", "personId", "ownerUid", "isNewBonusGranted", "bonusGBGranted", "accessState", "usedBytesThisCycle", "lastSeenLabel", "createdAt", "updatedAt"]
+    },
+    "DeviceBonusLedger": {
+      "title": "DeviceBonusLedger",
+      "description": "Immutable create-only ledger keyed by stableDeviceKey guaranteeing the 3GB new-device bonus is granted at most once even after deletion and re-creation.",
+      "type": "object",
+      "properties": {
+        "stableDeviceKey": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9_\\-]+$" },
+        "firstDeviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstPersonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bonusGB": { "type": "number" },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["stableDeviceKey", "firstDeviceId", "firstPersonId", "bonusGB", "grantedByUid", "grantedAt"]
+    },
+    "Line": {
+      "title": "Line",
+      "description": "Internet WAN line configuration and planned router/gateway association.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "provider": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "wanInterface": { "type": "string", "maxLength": 80 },
+        "routerModel": { "type": "string", "maxLength": 120 },
+        "hardwareChecked": { "type": "boolean" },
+        "gatewayConnected": { "type": "boolean" },
+        "modePolicy": { "type": "string", "enum": ["managed", "bypass"] },
+        "monthlyPlanGB": { "type": "number" },
+        "status": { "type": "string", "enum": ["planned", "disconnected", "connected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "provider", "wanInterface", "routerModel", "hardwareChecked", "gatewayConnected", "modePolicy", "monthlyPlanGB", "status", "createdAt", "updatedAt"]
+    },
+    "Quota": {
+      "title": "Quota",
+      "description": "Monthly quota cycle record per person, keyed by {personId}__{YYYY-MM} with atomic idempotency.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cycleId": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+        "personId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "baseQuotaGB": { "type": "number" },
+        "addonQuotaGB": { "type": "number" },
+        "deviceBonusGB": { "type": "number" },
+        "usedBytes": { "type": "number" },
+        "resetApplied": { "type": "boolean" },
+        "idempotencyKey": { "type": "string", "minLength": 9, "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cycleId", "personId", "ownerUid", "baseQuotaGB", "addonQuotaGB", "deviceBonusGB", "usedBytes", "resetApplied", "idempotencyKey", "createdAt", "updatedAt"]
+    },
+    "QuotaAddition": {
+      "title": "QuotaAddition",
+      "description": "Immutable manual quota add-on expiring at the end of its cycle without resetting prior usage.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cycleId": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+        "addedGB": { "type": "number" },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "addedByLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "expiresAtEndOfCycle": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "personId", "ownerUid", "cycleId", "addedGB", "addedByUid", "addedByLabel", "reason", "expiresAtEndOfCycle", "createdAt"]
+    },
+    "UsageRecord": {
+      "title": "UsageRecord",
+      "description": "Deduplicated traffic usage measurement bound to a stableDeviceKey and syncBatchId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "syncBatchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "gatewayId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stableDeviceKey": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cycleId": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+        "uploadBytes": { "type": "number" },
+        "downloadBytes": { "type": "number" },
+        "source": { "type": "string", "enum": ["gateway", "admin_manual_adjustment"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "syncBatchId", "gatewayId", "stableDeviceKey", "deviceId", "personId", "ownerUid", "cycleId", "uploadBytes", "downloadBytes", "source", "createdAt"]
+    },
+    "MonthlyCycle": {
+      "title": "MonthlyCycle",
+      "description": "Create-only monthly renewal lock preventing duplicate renewal execution for the same YYYY-MM cycle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+        "cycleId": { "type": "string", "minLength": 7, "maxLength": 7, "pattern": "^\\d{4}-(0[1-9]|1[0-2])$" },
+        "status": { "type": "string", "enum": ["active", "closed"] },
+        "renewedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "peopleProcessedCount": { "type": "number" },
+        "executedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cycleId", "status", "renewedByUid", "peopleProcessedCount", "executedAt"]
+    },
+    "RouterNode": {
+      "title": "RouterNode",
+      "description": "Planned or registered Gateway / ISP modem / Access Point hardware node metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["gateway", "isp_modem", "access_point"] },
+        "model": { "type": "string", "maxLength": 120 },
+        "lineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "openwrtSupported": { "type": "boolean" },
+        "online": { "type": "boolean" },
+        "mode": { "type": "string", "enum": ["managed", "bypass"] },
+        "pendingSyncCount": { "type": "number" },
+        "lastHeartbeatLabel": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "role", "model", "lineId", "openwrtSupported", "online", "mode", "pendingSyncCount", "lastHeartbeatLabel", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Strictly append-only audit trail recording administrative, quota, device, and renewal operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorLabel", "action", "targetLabel", "detail", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Global Router Control quota, bypass, and alerting policies.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "exhaustionBehavior": { "type": "string", "enum": ["block_internet", "throttle_minimal", "alert_only"] },
+        "countUploadAndDownload": { "type": "boolean" },
+        "countUsageDuringBypass": { "type": "boolean" },
+        "newDeviceBonusGB": { "type": "number" },
+        "lowQuotaAlertPercent": { "type": "number" },
+        "dataSourceNotice": { "type": "string", "maxLength": 280 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "exhaustionBehavior", "countUploadAndDownload", "countUsageDuringBypass", "newDeviceBonusGB", "lowQuotaAlertPercent", "dataSourceNotice", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User accounts and roles. Strictly isolated per owner or admin."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted admin grant registry queried by Firestore security rules."
+    },
+    "/people/{personId}": {
+      "schema": { "$ref": "#/entities/Person" },
+      "description": "People records and monthly base quotas."
+    },
+    "/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/Device" },
+      "description": "Registered network devices linked to people and stableDeviceKey."
+    },
+    "/deviceBonuses/{stableDeviceKey}": {
+      "schema": { "$ref": "#/entities/DeviceBonusLedger" },
+      "description": "Create-only immutable ledger preventing duplicate 3GB bonus grants across delete/re-create."
+    },
+    "/lines/{lineId}": {
+      "schema": { "$ref": "#/entities/Line" },
+      "description": "Internet WAN lines and planned router associations."
+    },
+    "/quotas/{quotaKey}": {
+      "schema": { "$ref": "#/entities/Quota" },
+      "description": "Per-person monthly quota cycle documents keyed by {personId}__{YYYY-MM}."
+    },
+    "/quotaAdditions/{additionId}": {
+      "schema": { "$ref": "#/entities/QuotaAddition" },
+      "description": "Immutable manual quota additions expiring at end of cycle."
+    },
+    "/usageRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/UsageRecord" },
+      "description": "Deduplicated usage records linked to stableDeviceKey and syncBatchId."
+    },
+    "/monthlyCycles/{cycleId}": {
+      "schema": { "$ref": "#/entities/MonthlyCycle" },
+      "description": "Create-only monthly renewal lock documents keyed by YYYY-MM."
+    },
+    "/routerNodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/RouterNode" },
+      "description": "Gateway and router hardware node status and configuration metadata."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only immutable system audit logs."
+    },
+    "/systemSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Global policy settings document (default)."
+    }
+  }
+}

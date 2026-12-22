@@ -1,0 +1,6 @@
+{
+  "name": "Router Control",
+  "description": "نظام هندسي لإدارة الشبكة المنزلية والحصص والراوتر عبر مركز متابعة هندسي حقيقي (Engineering Execution Center) — المرحلة الأولى: الفحص والتوثيق المعماري.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

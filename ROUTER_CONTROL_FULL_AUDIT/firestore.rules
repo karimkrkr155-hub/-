@@ -1,0 +1,669 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Security Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified()
+        && request.auth.token.email == 'REDACTED_ADMIN_EMAIL@example.com';
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        isBootstrappedAdmin()
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStableKey(key) {
+      return key is string
+        && key.size() >= 2
+        && key.size() <= 128
+        && key.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isValidCycleId(cycleId) {
+      return cycleId is string
+        && cycleId.size() == 7
+        && cycleId.matches('^\\d{4}-(0[1-9]|1[0-2])$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegativeNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isPositiveNumber(val, maxVal) {
+      return (val is int || val is float) && val > 0 && val <= maxVal;
+    }
+
+    function isValidFcmTokens(tokens) {
+      return tokens is list
+        && tokens.size() <= 10
+        && (tokens.size() == 0 || (tokens[0] is string && tokens[0].size() <= 512));
+    }
+
+    // ---------- Validation Blueprints (Anti-Update-Gap) ----------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'personId',
+          'fcmTokens', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'personId',
+          'fcmTokens', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isBoundedString(data.email, 3, 254)
+        && isBoundedString(data.displayName, 1, 120)
+        && data.role in ['admin', 'member']
+        && isBoundedString(data.personId, 0, 128)
+        && isValidFcmTokens(data.fcmTokens)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedByUid', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedByUid', 'grantedAt'])
+        && isValidId(data.uid)
+        && isBoundedString(data.email, 3, 254)
+        && isValidId(data.grantedByUid)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidPerson(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'roleLabel', 'monthlyBaseQuotaGB', 'status',
+          'activeLineId', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'roleLabel', 'monthlyBaseQuotaGB', 'status',
+          'activeLineId', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.roleLabel, 1, 80)
+        && isPositiveNumber(data.monthlyBaseQuotaGB, 100000)
+        && data.status in ['active', 'paused']
+        && isValidId(data.activeLineId)
+        && isBoundedString(data.ownerUid, 1, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDevice(data) {
+      return data.keys().hasAll([
+          'id', 'stableDeviceKey', 'label', 'hostname', 'macAddress',
+          'lastIp', 'personId', 'ownerUid', 'isNewBonusGranted',
+          'bonusGBGranted', 'accessState', 'usedBytesThisCycle',
+          'lastSeenLabel', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'stableDeviceKey', 'label', 'hostname', 'macAddress',
+          'lastIp', 'personId', 'ownerUid', 'isNewBonusGranted',
+          'bonusGBGranted', 'accessState', 'usedBytesThisCycle',
+          'lastSeenLabel', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidStableKey(data.stableDeviceKey)
+        && isBoundedString(data.label, 1, 120)
+        && isBoundedString(data.hostname, 1, 120)
+        && isBoundedString(data.macAddress, 1, 32)
+        && isBoundedString(data.lastIp, 1, 64)
+        && isValidId(data.personId)
+        && isBoundedString(data.ownerUid, 1, 128)
+        && data.isNewBonusGranted is bool
+        && isNonNegativeNumber(data.bonusGBGranted, 100)
+        && (
+          (data.isNewBonusGranted == true && data.bonusGBGranted > 0)
+          || (data.isNewBonusGranted == false && data.bonusGBGranted == 0)
+        )
+        && data.accessState in ['allowed', 'blocked', 'bypass']
+        && isNonNegativeNumber(data.usedBytesThisCycle, 100000000000000)
+        && isBoundedString(data.lastSeenLabel, 0, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeviceBonus(data) {
+      return data.keys().hasAll([
+          'stableDeviceKey', 'firstDeviceId', 'firstPersonId',
+          'bonusGB', 'grantedByUid', 'grantedAt'
+        ])
+        && data.keys().hasOnly([
+          'stableDeviceKey', 'firstDeviceId', 'firstPersonId',
+          'bonusGB', 'grantedByUid', 'grantedAt'
+        ])
+        && isValidStableKey(data.stableDeviceKey)
+        && isValidId(data.firstDeviceId)
+        && isValidId(data.firstPersonId)
+        && isPositiveNumber(data.bonusGB, 100)
+        && isValidId(data.grantedByUid)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidLine(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'provider', 'wanInterface', 'routerModel',
+          'hardwareChecked', 'gatewayConnected', 'modePolicy',
+          'monthlyPlanGB', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'provider', 'wanInterface', 'routerModel',
+          'hardwareChecked', 'gatewayConnected', 'modePolicy',
+          'monthlyPlanGB', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.provider, 1, 120)
+        && isBoundedString(data.wanInterface, 0, 80)
+        && isBoundedString(data.routerModel, 0, 120)
+        && data.hardwareChecked is bool
+        && data.gatewayConnected is bool
+        && data.modePolicy in ['managed', 'bypass']
+        && isNonNegativeNumber(data.monthlyPlanGB, 1000000)
+        && data.status in ['planned', 'disconnected', 'connected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuota(data) {
+      return data.keys().hasAll([
+          'id', 'cycleId', 'personId', 'ownerUid', 'baseQuotaGB',
+          'addonQuotaGB', 'deviceBonusGB', 'usedBytes', 'resetApplied',
+          'idempotencyKey', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'cycleId', 'personId', 'ownerUid', 'baseQuotaGB',
+          'addonQuotaGB', 'deviceBonusGB', 'usedBytes', 'resetApplied',
+          'idempotencyKey', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidCycleId(data.cycleId)
+        && isValidId(data.personId)
+        && isBoundedString(data.ownerUid, 1, 128)
+        && isNonNegativeNumber(data.baseQuotaGB, 100000)
+        && isNonNegativeNumber(data.addonQuotaGB, 100000)
+        && isNonNegativeNumber(data.deviceBonusGB, 10000)
+        && isNonNegativeNumber(data.usedBytes, 100000000000000)
+        && data.resetApplied is bool
+        && isBoundedString(data.idempotencyKey, 9, 140)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuotaAddition(data) {
+      return data.keys().hasAll([
+          'id', 'personId', 'ownerUid', 'cycleId', 'addedGB',
+          'addedByUid', 'addedByLabel', 'reason', 'expiresAtEndOfCycle',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'personId', 'ownerUid', 'cycleId', 'addedGB',
+          'addedByUid', 'addedByLabel', 'reason', 'expiresAtEndOfCycle',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.personId)
+        && isBoundedString(data.ownerUid, 1, 128)
+        && isValidCycleId(data.cycleId)
+        && isPositiveNumber(data.addedGB, 100000)
+        && isValidId(data.addedByUid)
+        && isBoundedString(data.addedByLabel, 1, 120)
+        && isBoundedString(data.reason, 1, 240)
+        && data.expiresAtEndOfCycle is bool
+        && data.expiresAtEndOfCycle == true
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUsageRecord(data) {
+      return data.keys().hasAll([
+          'id', 'syncBatchId', 'gatewayId', 'stableDeviceKey',
+          'deviceId', 'personId', 'ownerUid', 'cycleId',
+          'uploadBytes', 'downloadBytes', 'source', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'syncBatchId', 'gatewayId', 'stableDeviceKey',
+          'deviceId', 'personId', 'ownerUid', 'cycleId',
+          'uploadBytes', 'downloadBytes', 'source', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.syncBatchId, 1, 128)
+        && isBoundedString(data.gatewayId, 1, 128)
+        && isValidStableKey(data.stableDeviceKey)
+        && isValidId(data.deviceId)
+        && isValidId(data.personId)
+        && isBoundedString(data.ownerUid, 1, 128)
+        && isValidCycleId(data.cycleId)
+        && isNonNegativeNumber(data.uploadBytes, 10000000000000)
+        && isNonNegativeNumber(data.downloadBytes, 10000000000000)
+        && data.source in ['gateway', 'admin_manual_adjustment']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMonthlyCycle(data) {
+      return data.keys().hasAll([
+          'id', 'cycleId', 'status', 'renewedByUid',
+          'peopleProcessedCount', 'executedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'cycleId', 'status', 'renewedByUid',
+          'peopleProcessedCount', 'executedAt'
+        ])
+        && isValidCycleId(data.id)
+        && isValidCycleId(data.cycleId)
+        && data.status in ['active', 'closed']
+        && isValidId(data.renewedByUid)
+        && isNonNegativeNumber(data.peopleProcessedCount, 10000)
+        && data.executedAt is timestamp;
+    }
+
+    function isValidRouterNode(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'role', 'model', 'lineId', 'openwrtSupported',
+          'online', 'mode', 'pendingSyncCount', 'lastHeartbeatLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'role', 'model', 'lineId', 'openwrtSupported',
+          'online', 'mode', 'pendingSyncCount', 'lastHeartbeatLabel',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.name, 1, 120)
+        && data.role in ['gateway', 'isp_modem', 'access_point']
+        && isBoundedString(data.model, 0, 120)
+        && isValidId(data.lineId)
+        && data.openwrtSupported is bool
+        && data.online is bool
+        && data.mode in ['managed', 'bypass']
+        && isNonNegativeNumber(data.pendingSyncCount, 1000000)
+        && isBoundedString(data.lastHeartbeatLabel, 0, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'actorLabel', 'action',
+          'targetLabel', 'detail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorUid', 'actorLabel', 'action',
+          'targetLabel', 'detail', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.actorUid)
+        && isBoundedString(data.actorLabel, 1, 120)
+        && isBoundedString(data.action, 1, 64)
+        && isBoundedString(data.targetLabel, 1, 160)
+        && isBoundedString(data.detail, 1, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll([
+          'id', 'exhaustionBehavior', 'countUploadAndDownload',
+          'countUsageDuringBypass', 'newDeviceBonusGB',
+          'lowQuotaAlertPercent', 'dataSourceNotice',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'exhaustionBehavior', 'countUploadAndDownload',
+          'countUsageDuringBypass', 'newDeviceBonusGB',
+          'lowQuotaAlertPercent', 'dataSourceNotice',
+          'updatedByUid', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.exhaustionBehavior in ['block_internet', 'throttle_minimal', 'alert_only']
+        && data.countUploadAndDownload is bool
+        && data.countUsageDuringBypass is bool
+        && isNonNegativeNumber(data.newDeviceBonusGB, 100)
+        && isNonNegativeNumber(data.lowQuotaAlertPercent, 100)
+        && isBoundedString(data.dataSourceNotice, 0, 280)
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- 1. Health Probe (testConnection only) ----------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------- 2. Users (Strict PII Isolation) ----------
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isEmailVerified()
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(uid) && incoming().email == request.auth.token.email && incoming().role == 'member')
+          || isAdmin()
+        );
+
+      allow update: if isEmailVerified()
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'personId', 'fcmTokens', 'updatedAt']))
+          || (
+            isOwner(uid)
+            && incoming().role == existing().role
+            && incoming().personId == existing().personId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fcmTokens', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // ---------- 3. Admins RBAC Anchor ----------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isValidAdminGrant(incoming())
+        && isAdmin()
+        && incoming().uid == uid
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().grantedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+
+    // ---------- 4. People ----------
+    match /people/{personId} {
+      allow get: if isValidId(personId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(personId)
+        && isValidPerson(incoming())
+        && isAdmin()
+        && incoming().id == personId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(personId)
+        && isValidPerson(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'roleLabel', 'monthlyBaseQuotaGB', 'status',
+          'activeLineId', 'ownerUid', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(personId) && isAdmin();
+    }
+
+    // ---------- 5. Devices (Atomic Bonus Ledger Guarantee) ----------
+    match /devices/{deviceId} {
+      allow get: if isValidId(deviceId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(deviceId)
+        && isValidDevice(incoming())
+        && isAdmin()
+        && incoming().id == deviceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/people/$(incoming().personId))
+        && (
+          incoming().isNewBonusGranted == false
+          || existsAfter(/databases/$(database)/documents/deviceBonuses/$(incoming().stableDeviceKey))
+        );
+
+      allow update: if isValidId(deviceId)
+        && isValidDevice(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().stableDeviceKey == existing().stableDeviceKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'hostname', 'macAddress', 'lastIp', 'personId',
+          'ownerUid', 'accessState', 'usedBytesThisCycle',
+          'lastSeenLabel', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(deviceId) && isAdmin();
+    }
+
+    // ---------- 6. Device Bonus Ledger (Create-Only Anti-Reclaim Guard) ----------
+    match /deviceBonuses/{stableDeviceKey} {
+      allow get: if isValidStableKey(stableDeviceKey) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidStableKey(stableDeviceKey)
+        && isValidDeviceBonus(incoming())
+        && isAdmin()
+        && incoming().stableDeviceKey == stableDeviceKey
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().grantedAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ---------- 7. Lines ----------
+    match /lines/{lineId} {
+      allow get: if isValidId(lineId) && isSignedIn() && isEmailVerified();
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isValidId(lineId)
+        && isValidLine(incoming())
+        && isAdmin()
+        && incoming().id == lineId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(lineId)
+        && isValidLine(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'provider', 'wanInterface', 'routerModel',
+          'hardwareChecked', 'gatewayConnected', 'modePolicy',
+          'monthlyPlanGB', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(lineId) && isAdmin();
+    }
+
+    // ---------- 8. Quotas (Supports Atomic Person + Initial Quota Transaction) ----------
+    match /quotas/{quotaKey} {
+      allow get: if isValidId(quotaKey) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(quotaKey)
+        && isValidQuota(incoming())
+        && isAdmin()
+        && incoming().id == quotaKey
+        && incoming().idempotencyKey == incoming().personId + '__' + incoming().cycleId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/people/$(incoming().personId));
+
+      allow update: if isValidId(quotaKey)
+        && isValidQuota(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().cycleId == existing().cycleId
+        && incoming().personId == existing().personId
+        && incoming().idempotencyKey == existing().idempotencyKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'baseQuotaGB', 'addonQuotaGB', 'deviceBonusGB',
+          'usedBytes', 'resetApplied', 'ownerUid', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---------- 9. Quota Additions (Create-Only Ledger) ----------
+    match /quotaAdditions/{additionId} {
+      allow get: if isValidId(additionId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(additionId)
+        && isValidQuotaAddition(incoming())
+        && isAdmin()
+        && incoming().id == additionId
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/people/$(incoming().personId));
+
+      allow update, delete: if false;
+    }
+
+    // ---------- 10. Usage Records (Create-Only Deduplicated Ledger) ----------
+    match /usageRecords/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(recordId)
+        && isValidUsageRecord(incoming())
+        && isAdmin()
+        && incoming().id == recordId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/devices/$(incoming().deviceId));
+
+      allow update, delete: if false;
+    }
+
+    // ---------- 11. Monthly Cycles (Create-Only Idempotency Lock) ----------
+    match /monthlyCycles/{cycleId} {
+      allow get: if isValidCycleId(cycleId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidCycleId(cycleId)
+        && isValidMonthlyCycle(incoming())
+        && isAdmin()
+        && incoming().id == cycleId
+        && incoming().cycleId == cycleId
+        && incoming().renewedByUid == request.auth.uid
+        && incoming().executedAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ---------- 12. Router Nodes ----------
+    match /routerNodes/{nodeId} {
+      allow get: if isValidId(nodeId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(nodeId)
+        && isValidRouterNode(incoming())
+        && isAdmin()
+        && incoming().id == nodeId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(nodeId)
+        && isValidRouterNode(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'role', 'model', 'lineId', 'openwrtSupported',
+          'online', 'mode', 'pendingSyncCount', 'lastHeartbeatLabel',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(nodeId) && isAdmin();
+    }
+
+    // ---------- 13. Audit Logs (Strictly Append-Only) ----------
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(logId)
+        && isValidAuditLog(incoming())
+        && isAdmin()
+        && incoming().id == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // ---------- 14. System Settings ----------
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && isEmailVerified();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(settingId)
+        && isValidSystemSettings(incoming())
+        && isAdmin()
+        && incoming().id == settingId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(settingId)
+        && isValidSystemSettings(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'exhaustionBehavior', 'countUploadAndDownload',
+          'countUsageDuringBypass', 'newDeviceBonusGB',
+          'lowQuotaAlertPercent', 'dataSourceNotice',
+          'updatedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}

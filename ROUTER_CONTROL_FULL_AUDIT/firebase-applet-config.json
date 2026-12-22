@@ -1,0 +1,12 @@
+{
+  "projectId": "REDACTED_FOR_AUDIT_PROJECTID",
+  "appId": "REDACTED_FOR_AUDIT_APPID",
+  "apiKey": "REDACTED_FOR_AUDIT_APIKEY",
+  "authDomain": "REDACTED_FOR_AUDIT_AUTHDOMAIN",
+  "firestoreDatabaseId": "REDACTED_FOR_AUDIT_FIRESTOREDATABASEID",
+  "storageBucket": "REDACTED_FOR_AUDIT_STORAGEBUCKET",
+  "messagingSenderId": "REDACTED_FOR_AUDIT_MESSAGINGSENDERID",
+  "measurementId": "",
+  "oAuthClientId": "REDACTED_FOR_AUDIT_OAUTHCLIENTID",
+  "recaptchaSiteKey": ""
+}
