@@ -45,6 +45,7 @@ import type {
   RouterControlSandboxState,
 } from './types/domain';
 import { buildPhaseOneMarkdownReport } from './utils/engineeringFilters';
+import { ChatWidget } from './components/ChatWidget';
 
 function downloadTextFile(filename: string, content: string, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
@@ -336,83 +337,86 @@ export default function App() {
   };
 
   return (
-    <SidebarLayout
-      activePage={activePage}
-      onSelectPage={setActivePage}
-      currentCycleId={activeState.currentCycleId}
-      onExportReport={handleExportReport}
-    >
-      <CloudControlBanner
-        syncBusy={syncBusy}
-        syncError={syncError}
-        lastSyncedIso={lastSyncedIso}
-        onSyncNow={() => void syncCloudSnapshot()}
-        onClearSyncError={() => setSyncError(null)}
-      />
+    <>
+      <SidebarLayout
+        activePage={activePage}
+        onSelectPage={setActivePage}
+        currentCycleId={activeState.currentCycleId}
+        onExportReport={handleExportReport}
+      >
+        <CloudControlBanner
+          syncBusy={syncBusy}
+          syncError={syncError}
+          lastSyncedIso={lastSyncedIso}
+          onSyncNow={() => void syncCloudSnapshot()}
+          onClearSyncError={() => setSyncError(null)}
+        />
 
-      {isCloudMode && cloudNotice && (
-        <div
-          role="status"
-          className={`mb-6 flex items-start justify-between gap-3 text-xs border rounded-md px-3.5 py-2.5 ${
-            cloudNotice.ok
-              ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
-              : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-          }`}
-        >
-          <span>{cloudNotice.message}</span>
-          <button
-            type="button"
-            onClick={() => setCloudNotice(null)}
-            className="text-[11px] font-semibold underline shrink-0"
+        {isCloudMode && cloudNotice && (
+          <div
+            role="status"
+            className={`mb-6 flex items-start justify-between gap-3 text-xs border rounded-md px-3.5 py-2.5 ${
+              cloudNotice.ok
+                ? 'bg-[#EFF6FF] border-[#BFDBFE] text-[#1E3A8A]'
+                : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+            }`}
           >
-            إغلاق
-          </button>
-        </div>
-      )}
+            <span>{cloudNotice.message}</span>
+            <button
+              type="button"
+              onClick={() => setCloudNotice(null)}
+              className="text-[11px] font-semibold underline shrink-0"
+            >
+              إغلاق
+            </button>
+          </div>
+        )}
 
-      {activePage === 'dashboard' && (
-        <DashboardPage state={activeState} onNavigate={setActivePage} />
-      )}
-      {activePage === 'persons' && (
-        <PersonsPage
-          state={activeState}
-          onAddPerson={handleAddPerson}
-          onUpdateBaseQuota={handleUpdateBaseQuota}
-        />
-      )}
-      {activePage === 'devices' && (
-        <DevicesPage
-          state={activeState}
-          onRegisterDevice={handleRegisterDevice}
-          onChangeAccess={handleChangeDeviceAccess}
-        />
-      )}
-      {activePage === 'lines' && (
-        <LinesPage
-          state={activeState}
-          onAddLine={handleAddLine}
-          onChangeModePolicy={handleChangeLineMode}
-        />
-      )}
-      {activePage === 'quotas' && (
-        <QuotasPage
-          state={activeState}
-          onAddAddon={handleAddAddon}
-          onRunRenewal={handleRunRenewal}
-        />
-      )}
-      {activePage === 'reports' && <ReportsPage state={activeState} />}
-      {activePage === 'settings' && (
-        <SettingsPage
-          state={activeState}
-          onUpdateSettings={handleUpdateSettings}
-          onResetSandbox={handleResetSandbox}
-          onExportSandboxJson={handleExportSandboxJson}
-        />
-      )}
-      {activePage === 'engineering' && (
-        <EngineeringCenterWrapper onExportReport={handleExportReport} />
-      )}
-    </SidebarLayout>
+        {activePage === 'dashboard' && (
+          <DashboardPage state={activeState} onNavigate={setActivePage} />
+        )}
+        {activePage === 'persons' && (
+          <PersonsPage
+            state={activeState}
+            onAddPerson={handleAddPerson}
+            onUpdateBaseQuota={handleUpdateBaseQuota}
+          />
+        )}
+        {activePage === 'devices' && (
+          <DevicesPage
+            state={activeState}
+            onRegisterDevice={handleRegisterDevice}
+            onChangeAccess={handleChangeDeviceAccess}
+          />
+        )}
+        {activePage === 'lines' && (
+          <LinesPage
+            state={activeState}
+            onAddLine={handleAddLine}
+            onChangeModePolicy={handleChangeLineMode}
+          />
+        )}
+        {activePage === 'quotas' && (
+          <QuotasPage
+            state={activeState}
+            onAddAddon={handleAddAddon}
+            onRunRenewal={handleRunRenewal}
+          />
+        )}
+        {activePage === 'reports' && <ReportsPage state={activeState} />}
+        {activePage === 'settings' && (
+          <SettingsPage
+            state={activeState}
+            onUpdateSettings={handleUpdateSettings}
+            onResetSandbox={handleResetSandbox}
+            onExportSandboxJson={handleExportSandboxJson}
+          />
+        )}
+        {activePage === 'engineering' && (
+          <EngineeringCenterWrapper onExportReport={handleExportReport} />
+        )}
+      </SidebarLayout>
+      <ChatWidget />
+    </>
   );
 }
